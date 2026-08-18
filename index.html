@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d11">
+<title>BTC M5 Scalper V2 MTF</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:#0b0d11;color:#f4f5f7}
+.wrap{max-width:620px;margin:auto;padding:14px 14px 30px}
+.card{background:#15181e;border:1px solid #282d36;border-radius:18px;padding:14px;margin:10px 0}
+h1{font-size:21px;margin:0}.muted,.label{color:#9299a6;font-size:12px}
+.hero{text-align:center}.signal{font-size:45px;font-weight:900;margin:5px 0}
+.long{color:#4bd181}.short{color:#ff6571}.wait{color:#eecb69}
+.price{font-size:28px;font-weight:800}.levels,.stats,.mtf{display:grid;gap:8px}
+.levels{grid-template-columns:repeat(3,1fr)}.stats{grid-template-columns:repeat(2,1fr)}.mtf{grid-template-columns:repeat(4,1fr)}
+.box{background:#121318;border-radius:14px;padding:11px;text-align:center}.stats .box{text-align:left}
+.value{font-size:18px;font-weight:800;margin-top:3px}.tfup{color:#4bd181}.tfdown{color:#ff6571}.tfflat{color:#eecb69}
+#chart{width:100%;height:300px;display:block;background:#0d1015;border-radius:13px}
+.row{display:flex;gap:8px}input,button{border:0;border-radius:12px;padding:12px;font-size:14px}
+input{width:100%;background:#0d1015;color:white;border:1px solid #303641}
+button{background:#eecb69;color:#111;font-weight:850}
+.bar{height:7px;background:#292e37;border-radius:10px;overflow:hidden}.fill{height:100%;background:#d7dbe2;width:0}
+@media(max-width:430px){.mtf{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>BTC/USD • M5 SCALPER V2</h1>
+<div class="muted">M5 scalp • M15 xác nhận • H1/H4/D1 context</div>
+
+<div class="card hero">
+  <div id="signal" class="signal wait">WAIT</div>
+  <div id="price" class="price">—</div>
+  <div class="label">CONFIDENCE <span id="confText">—</span></div>
+  <div class="bar"><div id="confBar" class="fill"></div></div>
+  <div id="updated" class="muted" style="margin-top:8px">Chưa cập nhật</div>
+</div>
+
+<div class="card levels">
+  <div class="box"><div class="label">ENTRY</div><div id="entry" class="value">—</div></div>
+  <div class="box"><div class="label">STOP LOSS</div><div id="sl" class="value">—</div></div>
+  <div class="box"><div class="label">TAKE PROFIT</div><div id="tp" class="value">—</div></div>
+</div>
+
+<div class="card">
+  <div class="label" style="margin-bottom:8px">MULTI-TIMEFRAME TREND</div>
+  <div class="mtf">
+    <div class="box"><div class="label">M15</div><div id="m15tf" class="value">—</div></div>
+    <div class="box"><div class="label">H1</div><div id="h1tf" class="value">—</div></div>
+    <div class="box"><div class="label">H4</div><div id="h4tf" class="value">—</div></div>
+    <div class="box"><div class="label">D1</div><div id="d1tf" class="value">—</div></div>
+  </div>
+</div>
+
+<div class="card"><canvas id="chart"></canvas><div class="muted">Nến M5 • EMA9 • EMA21 • Entry/SL/TP</div></div>
+
+<div class="card stats">
+  <div class="box"><div class="label">M15 TREND</div><div id="trend" class="value">—</div></div>
+  <div class="box"><div class="label">STRENGTH</div><div id="strength" class="value">—</div></div>
+  <div class="box"><div class="label">RSI 14</div><div id="rsi" class="value">—</div></div>
+  <div class="box"><div class="label">ADX 14</div><div id="adx" class="value">—</div></div>
+  <div class="box"><div class="label">EMA 9 / 21</div><div id="ema" class="value">—</div></div>
+  <div class="box"><div class="label">ATR 14</div><div id="atr" class="value">—</div></div>
+</div>
+
+<div class="card">
+  <div class="label">TWELVE DATA API KEY</div>
+  <div class="row"><input id="key" type="password" placeholder="Nhập API key"><button id="save">KẾT NỐI</button></div>
+  <div id="status" class="muted" style="margin-top:8px">Chưa kết nối.</div>
+</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);let timer=null,chartData=null,levels=null;
+function ema(a,n){const k=2/(n+1);let e=a[0],o=[];for(const x of a){e=x*k+e*(1-k);o.push(e)}return o}
+function rsi(a,n=14){let o=Array(a.length).fill(50),g=0,l=0;for(let i=1;i<=n;i++){let d=a[i]-a[i-1];g+=Math.max(d,0);l+=Math.max(-d,0)}g/=n;l/=n;for(let i=n+1;i<a.length;i++){let d=a[i]-a[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n;o[i]=l?100-100/(1+g/l):100}return o}
+function atr(r,n=14){let t=r.map((x,i)=>i?Math.max(x.h-x.l,Math.abs(x.h-r[i-1].c),Math.abs(x.l-r[i-1].c)):x.h-x.l),o=[],v=t.slice(0,n).reduce((s,x)=>s+x,0)/n;for(let i=0;i<t.length;i++){if(i>=n)v=(v*(n-1)+t[i])/n;o.push(v)}return o}
+function adx(r,n=14){let A=atr(r,n),p=[0],m=[0];for(let i=1;i<r.length;i++){let u=r[i].h-r[i-1].h,d=r[i-1].l-r[i].l;p.push(u>d&&u>0?u:0);m.push(d>u&&d>0?d:0)}const sm=a=>{let o=[],v=a.slice(0,n).reduce((s,x)=>s+x,0)/n;for(let i=0;i<a.length;i++){if(i>=n)v=(v*(n-1)+a[i])/n;o.push(v)}return o};let ps=sm(p),ms=sm(m),dx=r.map((_,i)=>{let pd=100*ps[i]/A[i],md=100*ms[i]/A[i];return pd+md?100*Math.abs(pd-md)/(pd+md):0});return sm(dx)}
+async function series(k,intv,n=220){let u=`https://api.twelvedata.com/time_series?symbol=BTC/USD&interval=${intv}&outputsize=${n}&apikey=${encodeURIComponent(k)}`,q=await fetch(u),j=await q.json();if(!q.ok||j.status==="error"||!j.values)throw Error(j.message||"Không lấy được dữ liệu");return j.values.reverse().map(x=>({t:x.datetime,o:+x.open,h:+x.high,l:+x.low,c:+x.close}))}
+function ind(r){let c=r.map(x=>x.c),e9=ema(c,9),e21=ema(c,21),R=rsi(c),A=atr(r),D=adx(r),i=r.length-2;return{row:r[i],e9:e9[i],e21:e21[i],R:R[i],A:A[i],D:D[i],e9a:e9,e21a:e21}}
+function tf(r){let z=ind(r);return z.e9>z.e21?["BULL ↑","tfup"]:z.e9<z.e21?["BEAR ↓","tfdown"]:["FLAT","tfflat"]}
+function setTf(id,v){let e=$(id);e.textContent=v[0];e.className="value "+v[1]}
+function f(x){return x==null?"—":Number(x).toFixed(2)}
+function draw(r,e9,e21,L){let c=$("chart"),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;c.width=w*d;c.height=h*d;let x=c.getContext("2d");x.scale(d,d);let data=r.slice(-55),off=r.length-data.length,a9=e9.slice(off),a21=e21.slice(off),v=data.flatMap(z=>[z.h,z.l]);if(L)v.push(L.entry,L.sl,L.tp);let lo=Math.min(...v),hi=Math.max(...v),p=(hi-lo)*.07||1;lo-=p;hi+=p;let Y=v=>h-16-(v-lo)/(hi-lo)*(h-32),s=w/data.length;data.forEach((z,i)=>{let xx=(i+.5)*s,up=z.c>=z.o;x.strokeStyle=x.fillStyle=up?"#50d38a":"#ff6875";x.beginPath();x.moveTo(xx,Y(z.h));x.lineTo(xx,Y(z.l));x.stroke();x.fillRect(xx-s*.27,Math.min(Y(z.o),Y(z.c)),s*.54,Math.max(1,Math.abs(Y(z.c)-Y(z.o))))});const ln=(a,col)=>{x.strokeStyle=col;x.beginPath();a.forEach((v,i)=>{let xx=(i+.5)*s,yy=Y(v);i?x.lineTo(xx,yy):x.moveTo(xx,yy)});x.stroke()};ln(a9,"#eac96e");ln(a21,"#78a7ff");if(L)[[L.entry,"#ddd"],[L.sl,"#ff6875"],[L.tp,"#50d38a"]].forEach(([v,col])=>{x.strokeStyle=col;x.setLineDash([5,5]);x.beginPath();x.moveTo(0,Y(v));x.lineTo(w,Y(v));x.stroke();x.setLineDash([])})}
+async function update(){let k=localStorage.getItem("btc_v2_mtf");if(!k){$("status").textContent="Nhập API key để bắt đầu.";return}$("status").textContent="Đang tải M5/M15/H1/H4/D1...";try{
+let [m5,m15,h1,h4,d1]=await Promise.all([series(k,"5min"),series(k,"15min"),series(k,"1h"),series(k,"4h"),series(k,"1day")]);
+let x=ind(m5),h=ind(m15),up=h.e9>h.e21,down=h.e9<h.e21,ls=(x.e9>x.e21?30:0)+(x.R>52?20:0)+(x.D>20?20:0)+(up?30:0),ss=(x.e9<x.e21?30:0)+(x.R<48?20:0)+(x.D>20?20:0)+(down?30:0),side=ls===100?"LONG":ss===100?"SHORT":"WAIT",conf=Math.max(ls,ss),entry=x.row.c,sl=null,tp=null;if(side==="LONG"){sl=entry-x.A;tp=entry+1.5*x.A}if(side==="SHORT"){sl=entry+x.A;tp=entry-1.5*x.A}
+$("signal").textContent=side;$("signal").className="signal "+(side==="LONG"?"long":side==="SHORT"?"short":"wait");$("price").textContent="$ "+f(entry);$("confText").textContent=conf+"%";$("confBar").style.width=conf+"%";$("entry").textContent=side==="WAIT"?"WAIT":f(entry);$("sl").textContent=f(sl);$("tp").textContent=f(tp);$("trend").textContent=up?"BULLISH ↑":down?"BEARISH ↓":"FLAT";$("strength").textContent=x.D>=25?"STRONG":x.D>=20?"MEDIUM":"WEAK";$("rsi").textContent=x.R.toFixed(1);$("adx").textContent=x.D.toFixed(1);$("ema").textContent=f(x.e9)+" / "+f(x.e21);$("atr").textContent=f(x.A);$("updated").textContent="Nến M5 đã đóng: "+x.row.t;setTf("m15tf",tf(m15));setTf("h1tf",tf(h1));setTf("h4tf",tf(h4));setTf("d1tf",tf(d1));levels=side==="WAIT"?null:{entry,sl,tp};chartData={m5,e9:x.e9a,e21:x.e21a};draw(m5,x.e9a,x.e21a,levels);$("status").textContent="Đã cập nhật • tự làm mới mỗi 5 phút";
+}catch(e){$("status").textContent="Lỗi: "+e.message}}
+$("save").onclick=()=>{let k=$("key").value.trim();if(!k)return;localStorage.setItem("btc_v2_mtf",k);update();if(timer)clearInterval(timer);timer=setInterval(update,300000)};
+window.addEventListener("resize",()=>chartData&&draw(chartData.m5,chartData.e9,chartData.e21,levels));
+let k=localStorage.getItem("btc_v2_mtf");if(k){$("key").value=k;update();timer=setInterval(update,300000)}
+</script>
+</body></html>
